@@ -54,6 +54,7 @@
   var shotFreeze = false;
   var lastTickSecond = -1;
   var messageUntil = 0;
+  var reticle = { panel: 0, x: 280, y: 235, visible: false };
 
   function freshRun(idx) {
     var scene = SCENES[idx];
@@ -67,6 +68,8 @@
       misses: 0,
       hintsLeft: 3,
       hintsUsed: 0,
+      flickersLeft: 2,
+      flickerUntil: 0,
       timeLeft: scene.time,
       timeTotal: scene.time,
       hintId: null,
@@ -162,6 +165,22 @@
     run.message = 'The curator coughs near one difference… (−150)';
     messageUntil = now + 2400;
     window.Sound.hint();
+  }
+
+  // The flicker comparator: the twin strobes over the original for a
+  // moment, so changed details appear to jump. Two charges per scene.
+  function useFlicker(now) {
+    if (screen !== 'play' || overlay || !run || run.finished) return;
+    if (run.flickersLeft <= 0) {
+      run.message = 'No flicker charges left — compare by eye.';
+      messageUntil = now + 2000;
+      return;
+    }
+    run.flickersLeft--;
+    run.flickerUntil = now + 1700;
+    run.message = 'Flicker! Watch what jumps in the original.';
+    messageUntil = now + 2000;
+    window.Sound.flicker();
   }
 
   function finishScene(now) {
@@ -266,7 +285,29 @@
     ctx.clip();
     ctx.translate(x, y);
     var scene = run.scene;
-    scene.paint(ctx, panel === 1 ? function () { return true; } : function () { return false; }, t);
+    var strobing = panel === 0 && now < run.flickerUntil && Math.floor(now / 210) % 2 === 1;
+    scene.paint(ctx, (panel === 1 || strobing) ? function () { return true; } : function () { return false; }, t);
+    if (panel === 0 && now < run.flickerUntil) {
+      B.rect(ctx, 0, 0, B.W, 30, 'rgba(23,17,11,0.72)');
+      B.text(ctx, '✦ FLICKER — the twin, strobing ✦', B.W / 2, 16, 'bold 14px Verdana, sans-serif', '#ffd76e');
+    }
+    if (reticle.visible && reticle.panel === panel && screen === 'play' && !overlay) {
+      ctx.beginPath();
+      ctx.arc(reticle.x, reticle.y, 20, 0, Math.PI * 2);
+      ctx.strokeStyle = 'rgba(255,243,201,0.95)';
+      ctx.lineWidth = 2.6;
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(reticle.x, reticle.y, 24, 0, Math.PI * 2);
+      ctx.strokeStyle = 'rgba(60,40,15,0.7)';
+      ctx.lineWidth = 1.6;
+      ctx.stroke();
+      B.line(ctx, reticle.x - 30, reticle.y, reticle.x - 12, reticle.y, 'rgba(255,243,201,0.95)', 2.6);
+      B.line(ctx, reticle.x + 12, reticle.y, reticle.x + 30, reticle.y, 'rgba(255,243,201,0.95)', 2.6);
+      B.line(ctx, reticle.x, reticle.y - 30, reticle.x, reticle.y - 12, 'rgba(255,243,201,0.95)', 2.6);
+      B.line(ctx, reticle.x, reticle.y + 12, reticle.x, reticle.y + 30, 'rgba(255,243,201,0.95)', 2.6);
+      B.circle(ctx, reticle.x, reticle.y, 2.6, '#ffd76e');
+    }
     // hint halo
     if (run.hintId && now < run.hintUntil) {
       var hd = scene.diffs.filter(function (d) { return d.id === run.hintId; })[0];
@@ -485,18 +526,22 @@
 
     // bottom controls
     var by = 622;
-    button('hint', 36, by, 218, 54, '💡 Hint × ' + run.hintsLeft, {
+    button('hint', 36, by, 196, 54, '💡 Hint × ' + run.hintsLeft, {
       disabled: run.hintsLeft <= 0 || run.finished,
       action: function () { useHint(performance.now()); },
     });
-    button('restart', 270, by, 190, 54, '↻ Restart', { action: function () { startScene(sceneIdx); } });
-    button('scenes', 476, by, 210, 54, '▦ All scenes', { action: function () { screen = 'select'; overlay = null; } });
-    button('help2', 702, by, 170, 54, '? How to play', { action: function () { helpReturn = 'play'; overlay = 'help'; } });
+    button('flicker', 246, by, 216, 54, '✦ Flicker × ' + run.flickersLeft, {
+      disabled: run.flickersLeft <= 0 || run.finished,
+      action: function () { useFlicker(performance.now()); },
+    });
+    button('restart', 476, by, 176, 54, '↻ Restart', { action: function () { startScene(sceneIdx); } });
+    button('scenes', 666, by, 196, 54, '▦ All scenes', { action: function () { screen = 'select'; overlay = null; } });
+    button('help2', 876, by, 156, 54, '? Help', { action: function () { helpReturn = 'play'; overlay = 'help'; } });
     if (run.streak >= 2) {
-      B.text(ctx, '🔥 streak × ' + run.streak, 910, by + 28, 'bold 21px Georgia, serif', '#ffb35c', 'left');
+      B.text(ctx, '🔥 streak × ' + run.streak, 1050, by + 28, 'bold 21px Georgia, serif', '#ffb35c', 'left');
     }
     B.text(ctx, 'misses ' + run.misses, W - 36, by + 28, '16px Verdana, sans-serif', '#a68f68', 'right');
-    B.text(ctx, 'H hint · P pause · R restart · M mute', W / 2, 698, '13px Verdana, sans-serif', 'rgba(201,177,138,0.55)');
+    B.text(ctx, 'H hint · F flicker · arrows + Enter aim · P pause · R restart · M mute', W / 2, 698, '13px Verdana, sans-serif', 'rgba(201,177,138,0.55)');
   }
 
   function dim(alpha) {
@@ -517,7 +562,7 @@
   function drawHelp() {
     dim(0.72);
     var w = 700;
-    var h = 500;
+    var h = 556;
     var x = (W - w) / 2;
     var y = (H - h) / 2;
     card(x, y, w, h);
@@ -532,7 +577,11 @@
       ['', 'Finds in a row build a streak worth bonus points.'],
       ['💡  Ask the curator', 'Three hints per scene (−150 each) halo one hiding'],
       ['', 'difference. Finish fast and clean for three stars.'],
-      ['⌨  Keys', 'H hint · P or Esc pause · R restart · M mute.'],
+      ['✦  Flicker comparator', 'Twice per scene the twin strobes over the original'],
+      ['', 'so changed details jump. Press F or the button.'],
+      ['⌨  Keys', 'H hint · F flicker · P pause · R restart · M mute.'],
+      ['', 'Arrow keys aim a reticle, Tab swaps picture,'],
+      ['', 'Enter guesses where it points.'],
     ];
     var ly = y + 112;
     lines.forEach(function (pair) {
@@ -751,6 +800,22 @@
     }
     if (screen !== 'play') return;
     if (key === 'h') useHint(now);
+    else if (key === 'f') useFlicker(now);
+    else if (key.indexOf('arrow') === 0 || key === 'tab') {
+      event.preventDefault();
+      if (overlay) return;
+      reticle.visible = true;
+      var step = event.shiftKey ? 4 : 16;
+      if (key === 'arrowleft') reticle.x = Math.max(8, reticle.x - step);
+      else if (key === 'arrowright') reticle.x = Math.min(B.W - 8, reticle.x + step);
+      else if (key === 'arrowup') reticle.y = Math.max(8, reticle.y - step);
+      else if (key === 'arrowdown') reticle.y = Math.min(B.H - 8, reticle.y + step);
+      else if (key === 'tab') reticle.panel = reticle.panel === 0 ? 1 : 0;
+    }
+    else if ((key === 'enter' || key === ' ') && reticle.visible && !overlay) {
+      event.preventDefault();
+      guess(reticle.panel, PANEL_X[reticle.panel] + reticle.x, PANEL_Y + reticle.y, now);
+    }
     else if (key === 'r') startScene(sceneIdx);
     else if (key === 'p' || key === 'escape') {
       if (overlay === 'pause') overlay = null;
@@ -829,6 +894,8 @@
     startScene: startScene,
     guessAt: function (panel, x, y) { guess(panel, PANEL_X[panel] + x, PANEL_Y + y, performance.now()); },
     hint: function () { useHint(performance.now()); },
+    flicker: function () { useFlicker(performance.now()); },
+    reticle: reticle,
     scenes: SCENES,
     panelX: PANEL_X,
     panelY: PANEL_Y,

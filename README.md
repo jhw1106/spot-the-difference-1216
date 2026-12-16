@@ -35,6 +35,8 @@ shrink.
   worth up to +250 bonus points each.
 - **Three hints per scene** (−150 each): the curator coughs, and a dashed
   halo pulses around one hiding difference on both panels.
+- **Flicker comparator** (two charges per scene): the twin strobes over the
+  original for a moment, so changed details appear to jump.
 - **Stars and bonuses** — accuracy and time bonuses on completion, 1–3 stars
   per scene, best scores and unlocks kept in `localStorage`.
 - **Scene select** with painted thumbnails, grades and your star collection;
@@ -42,7 +44,8 @@ shrink.
 - **Synthesised sound** (WebAudio, no files): find-chimes climb a pentatonic
   ladder with your streak, wooden knocks for misses, a soft gallery pad
   underneath. `M` mutes.
-- **Keyboard**: `H` hint, `P`/`Esc` pause, `R` restart, `1`–`6` pick a scene.
+- **Keyboard**: `H` hint, `F` flicker, arrow keys aim a reticle (`Tab` swaps
+  picture, `Enter` guesses), `P`/`Esc` pause, `R` restart, `1`–`6` pick a scene.
 
 ## Play
 
