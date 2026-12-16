@@ -27,7 +27,7 @@
 
   /* ---------------- persistence ---------------- */
 
-  var save = { unlocked: 1, best: {}, muted: false };
+  var save = { unlocked: 1, best: {}, muted: false, zen: false };
   try {
     var raw = localStorage.getItem(SAVE_KEY);
     if (raw) {
@@ -79,6 +79,8 @@
       finished: false,
       bonuses: null,
       stars: 0,
+      grade: '',
+      zen: !!save.zen,
     };
   }
 
@@ -138,9 +140,9 @@
       run.misses++;
       run.streak = 0;
       run.score = Math.max(0, run.score - 75);
-      run.timeLeft = Math.max(0, run.timeLeft - 5);
+      if (!run.zen) run.timeLeft = Math.max(0, run.timeLeft - 5);
       run.missMarks.push({ panel: panel, x: p.x, y: p.y, at: now });
-      run.message = 'Not there — 75 points and 5 seconds gone.';
+      run.message = run.zen ? 'Not there — 75 points gone, but time is kind here.' : 'Not there — 75 points and 5 seconds gone.';
       messageUntil = now + 2200;
       window.Sound.miss();
       if (run.timeLeft <= 0) timeOut();
@@ -186,9 +188,11 @@
   function finishScene(now) {
     run.finished = true;
     var accuracy = Math.round(500 * run.foundCount / Math.max(1, run.foundCount + run.misses));
-    var timeBonus = Math.round(run.timeLeft) * 5;
+    var timeBonus = run.zen ? 0 : Math.round(run.timeLeft) * 5;
     run.bonuses = { accuracy: accuracy, time: timeBonus, total: run.score + accuracy + timeBonus };
     run.stars = (run.misses <= 2 && run.hintsUsed <= 1) ? 3 : (run.misses <= 6 ? 2 : 1);
+    run.grade = (run.stars === 3 && run.misses === 0 && run.hintsUsed === 0) ? 'S'
+      : run.stars === 3 ? 'A' : run.stars === 2 ? 'B' : 'C';
     var prev = save.best[run.scene.id];
     if (!prev || run.bonuses.total > prev.score) {
       save.best[run.scene.id] = { score: run.bonuses.total, stars: Math.max(run.stars, prev ? prev.stars : 0) };
@@ -239,11 +243,18 @@
 
   /* ---------------- drawing helpers ---------------- */
 
-  function wall() {
+  function wall(t) {
     B.rect(ctx, 0, 0, W, H, B.grad(ctx, 0, 0, 0, H, [[0, '#2e2318'], [0.72, '#241b12'], [1, '#1a130c']]));
     B.speckle(ctx, 0, 0, W, H, 911, 500, 'rgba(232,197,135,0.035)', 1.6);
     var glow = B.radial(ctx, W / 2, 300, 120, 760, [[0, 'rgba(255,214,140,0.10)'], [1, 'rgba(255,214,140,0)']]);
     B.rect(ctx, 0, 0, W, H, glow);
+    // dust motes turning slowly in the gallery light
+    var motes = B.rng(1207);
+    for (var i = 0; i < 42; i++) {
+      var mx = (motes() * W + Math.sin((t || 0) * 0.22 + i * 2.1) * 26 + W) % W;
+      var my = (motes() * H + (t || 0) * (3 + motes() * 5)) % H;
+      B.circle(ctx, mx, my, 0.9 + motes() * 1.7, 'rgba(255,232,190,' + (0.05 + motes() * 0.10).toFixed(3) + ')');
+    }
   }
 
   function button(id, x, y, w, h, label, opts) {
@@ -375,7 +386,7 @@
     });
     ctx.restore();
     if (!opts.noPlate) {
-      plate(x + B.W / 2 - 74, y - 40, 148, panel === 0 ? 'THE ORIGINAL' : 'THE TWIN');
+      plate(x + B.W / 2 - 74, y + 12, 148, panel === 0 ? 'THE ORIGINAL' : 'THE TWIN');
     }
   }
 
@@ -405,7 +416,7 @@
   /* ---------------- screens ---------------- */
 
   function drawTitle(t, now) {
-    wall();
+    wall(t);
     B.text(ctx, 'THE GALLERY OF ALMOSTS PRESENTS', W / 2, 62, 'bold 15px Verdana, sans-serif', '#c9a86a');
     B.text(ctx, 'NEARLY!', W / 2, 132, 'bold 96px Georgia, serif', '#f3e5c3');
     B.text(ctx, 'Six scenes, each hung twice. One of them is lying.', W / 2, 190, 'italic 23px Georgia, serif', '#d9c49a');
@@ -438,7 +449,7 @@
   }
 
   function drawSelect(t, now) {
-    wall();
+    wall(t);
     B.text(ctx, 'CHOOSE A SCENE', W / 2, 54, 'bold 34px Georgia, serif', '#f3e5c3');
     B.text(ctx, 'Scenes unlock in order. Every twin hides a few more lies than the last.', W / 2, 88, 'italic 18px Georgia, serif', '#d9c49a');
     var cardW = 392;
@@ -476,6 +487,9 @@
       }
     });
     button('back', 36, 656, 150, 46, '← Title', { action: function () { screen = 'title'; } });
+    button('zen', 202, 656, 300, 46, save.zen ? '☯ Zen mode: ON (no clock)' : '☯ Zen mode: off', {
+      action: function () { save.zen = !save.zen; persist(); },
+    });
     B.text(ctx, totalStars() + ' / ' + SCENES.length * 3 + ' stars collected', W - 36, 680, '16px Georgia, serif', '#c9a86a', 'right');
   }
 
@@ -485,7 +499,7 @@
   }
 
   function drawPlay(t, now) {
-    wall();
+    wall(t);
     var scene = run.scene;
     // header: logo + scene, counter pill, score
     B.text(ctx, 'NEARLY!', 36, 36, 'bold 27px Georgia, serif', '#f3e5c3', 'left');
@@ -511,13 +525,13 @@
     // message line + timer
     B.text(ctx, run.message, W / 2, 96, 'italic 18px Georgia, serif',
       now < messageUntil ? '#ffe9b8' : '#b8a27c');
-    var frac = Math.max(0, run.timeLeft / run.timeTotal);
+    var frac = run.zen ? 1 : Math.max(0, run.timeLeft / run.timeTotal);
     var barX = 36;
-    var barW = 148;
+    var barW = 238;
     B.rrect(ctx, barX, 86, barW, 14, 7, 'rgba(0,0,0,0.45)');
     var urgent = run.timeLeft <= 20;
-    B.rrect(ctx, barX, 86, Math.max(14, barW * frac), 14, 7, urgent ? '#e0483e' : '#7fb069');
-    B.text(ctx, '⏱ ' + fmtTime(run.timeLeft), barX + barW + 14, 94, 'bold 19px Verdana, sans-serif', urgent ? '#ff9d94' : '#d9c49a', 'left');
+    B.rrect(ctx, barX, 86, Math.max(14, barW * frac), 14, 7, run.zen ? '#9b8ec9' : urgent ? '#e0483e' : '#7fb069');
+    B.text(ctx, run.zen ? '☯ zen' : '⏱ ' + fmtTime(run.timeLeft), barX + barW + 14, 94, 'bold 19px Verdana, sans-serif', urgent && !run.zen ? '#ff9d94' : '#d9c49a', 'left');
     var remain = scene.diffs.length - run.foundCount;
     B.text(ctx, remain === 0 ? 'All found!' : remain + ' still hiding', W - 36, 94, 'italic 18px Georgia, serif', '#d9c49a', 'right');
 
@@ -562,7 +576,7 @@
   function drawHelp() {
     dim(0.72);
     var w = 700;
-    var h = 556;
+    var h = 596;
     var x = (W - w) / 2;
     var y = (H - h) / 2;
     card(x, y, w, h);
@@ -579,6 +593,8 @@
       ['', 'difference. Finish fast and clean for three stars.'],
       ['✦  Flicker comparator', 'Twice per scene the twin strobes over the original'],
       ['', 'so changed details jump. Press F or the button.'],
+      ['☯  Zen mode', 'Toggle it on the scene-select screen: no clock,'],
+      ['', 'no time penalty — just you and the twin.'],
       ['⌨  Keys', 'H hint · F flicker · P pause · R restart · M mute.'],
       ['', 'Arrow keys aim a reticle, Tab swaps picture,'],
       ['', 'Enter guesses where it points.'],
@@ -622,10 +638,24 @@
     B.text(ctx, 'Scene complete!', W / 2, y + 58, 'bold 40px Georgia, serif', '#f3e5c3');
     B.text(ctx, run.scene.name + ' — every lie found', W / 2, y + 96, 'italic 18px Georgia, serif', '#d9c49a');
     starsRow(W / 2 - 56, y + 146, run.stars, 26, 56);
+    if (run.grade) {
+      ctx.save();
+      ctx.translate(x + w - 92, y + 138);
+      ctx.rotate(0.16);
+      B.circle(ctx, 0, 0, 34, 'rgba(176,58,46,0.92)');
+      ctx.beginPath();
+      ctx.arc(0, 0, 28, 0, Math.PI * 2);
+      ctx.strokeStyle = 'rgba(253,246,227,0.85)';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+      B.text(ctx, run.grade, 0, 2, 'bold 36px Georgia, serif', '#fdf6e3');
+      ctx.restore();
+      B.text(ctx, 'curator grade', x + w - 92, y + 188, 'italic 13px Georgia, serif', '#c9a86a');
+    }
     var rows = [
       ['Hunt score', run.score.toLocaleString('en-US')],
       ['Accuracy bonus (' + run.misses + (run.misses === 1 ? ' miss' : ' misses') + ')', '+' + run.bonuses.accuracy.toLocaleString('en-US')],
-      ['Time bonus (' + fmtTime(run.timeLeft) + ' to spare)', '+' + run.bonuses.time.toLocaleString('en-US')],
+      [run.zen ? 'Time bonus (zen: no clock)' : 'Time bonus (' + fmtTime(run.timeLeft) + ' to spare)', '+' + run.bonuses.time.toLocaleString('en-US')],
       ['Best streak', '× ' + run.bestStreak],
     ];
     var ly = y + 204;
@@ -702,7 +732,7 @@
     hits = [];
     ctx.setTransform(1.5, 0, 0, 1.5, 0, 0);
 
-    if (screen === 'play' && run && !overlay && !run.finished && !shotFreeze) {
+    if (screen === 'play' && run && !run.zen && !overlay && !run.finished && !shotFreeze) {
       run.timeLeft -= dt;
       var sec = Math.ceil(run.timeLeft);
       if (sec <= 10 && sec > 0 && sec !== lastTickSecond) {

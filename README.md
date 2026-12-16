@@ -38,7 +38,10 @@ shrink.
 - **Flicker comparator** (two charges per scene): the twin strobes over the
   original for a moment, so changed details appear to jump.
 - **Stars and bonuses** — accuracy and time bonuses on completion, 1–3 stars
-  per scene, best scores and unlocks kept in `localStorage`.
+  per scene, a curator grade seal (S/A/B/C), best scores and unlocks kept in
+  `localStorage`.
+- **Zen mode** — toggle on the scene-select screen for a clock-free hunt with
+  no time penalties.
 - **Scene select** with painted thumbnails, grades and your star collection;
   pause, restart and a how-to-play card are always one click away.
 - **Synthesised sound** (WebAudio, no files): find-chimes climb a pentatonic
